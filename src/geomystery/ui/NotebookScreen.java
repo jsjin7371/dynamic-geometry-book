@@ -500,6 +500,111 @@ public class NotebookScreen extends JPanel {
         return p;
     }
 
+    /**
+     * 챕터 한 줄: 장면 그림 · 장 이름 · 진행 막대 · 해결한 사건 수.
+     * 잠긴 장은 흐리게, 다 푼 장은 초록 막대와 '완료' 표시.
+     */
+    private JComponent chapterRow(geomystery.data.Model.Chapter ch) {
+        int total = game.content.lessonsOf(ch).size();
+        int done = game.doneCount(ch);
+        boolean locked = !game.isChapterUnlocked(ch);
+        boolean complete = total > 0 && done == total;
+
+        RoundPanel row = new RoundPanel(new BorderLayout(16, 0), Theme.PAPER2, Theme.BORDER, 12).borderWidth(1.5f);
+        row.pad(12, 12, 12, 18);
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        row.add(new ChapterThumb(ch, locked, complete), BorderLayout.WEST);
+
+        JPanel mid = Ui.vbox();
+        JLabel lab = Ui.label(ch.label, Theme.serif(12.5f), locked ? Theme.MUTED : Theme.GOLD_DARK);
+        lab.setAlignmentX(LEFT_ALIGNMENT);
+        JLabel title = Ui.label(ch.title, Theme.xbold(17), locked ? Theme.MUTED : Theme.INK);
+        title.setAlignmentX(LEFT_ALIGNMENT);
+        Widgets.Bar bar = new Widgets.Bar(Theme.c(0xE6D6B4), complete ? Theme.GREEN : Theme.GOLD_DARK, 8);
+        bar.setValue(total == 0 ? 0 : done / (float) total);
+        bar.setAlignmentX(LEFT_ALIGNMENT);
+        mid.add(Box.createVerticalGlue());
+        mid.add(lab);
+        mid.add(Ui.vgap(2));
+        mid.add(title);
+        mid.add(Ui.vgap(9));
+        mid.add(bar);
+        mid.add(Box.createVerticalGlue());
+        row.add(mid, BorderLayout.CENTER);
+
+        // 오른쪽: 사건 수와 상태(오른쪽 정렬, 폭 고정해서 막대 끝이 줄마다 같은 곳에서 멈추게)
+        JPanel side = Ui.vbox();
+        // 어두운 테마에서는 진한 초록 글자가 묻히므로 밝은 초록을 쓴다
+        Color doneText = Theme.isDark() ? new Color(0x8CC9A6) : Theme.GREEN;
+        Color numColor = locked ? Theme.MUTED : complete ? doneText : Theme.INK;
+        JLabel num = Ui.label(done + " / " + total, Theme.xbold(20), numColor);
+        String state = locked ? "잠김" : complete ? "완료" : done == 0 ? "시작 전" : "사건 해결";
+        JLabel st = Ui.label(state, Theme.serif(12.5f), complete ? doneText : Theme.INK_SOFT);
+        num.setAlignmentX(RIGHT_ALIGNMENT);
+        st.setAlignmentX(RIGHT_ALIGNMENT);
+        side.add(Box.createVerticalGlue());
+        side.add(num);
+        side.add(Ui.vgap(2));
+        side.add(st);
+        side.add(Box.createVerticalGlue());
+        side.setPreferredSize(new Dimension(76, 10));
+        row.add(side, BorderLayout.EAST);
+
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+        return row;
+    }
+
+    /** 챕터 장면 그림을 둥근 칸에 꽉 채워 보여 준다. 잠긴 장은 종이색으로 덮고 자물쇠, 다 푼 장은 초록 확인 표시. */
+    private static class ChapterThumb extends JComponent {
+        private static final int S = 62;
+        private final java.awt.image.BufferedImage img;
+        private final boolean locked, complete;
+
+        ChapterThumb(geomystery.data.Model.Chapter ch, boolean locked, boolean complete) {
+            this.img = Ui.img("bg_" + ch.scene);
+            this.locked = locked;
+            this.complete = complete;
+            setOpaque(false);
+        }
+
+        @Override public Dimension getPreferredSize() { return new Dimension(S + 6, S + 10); }
+
+        @Override protected void paintComponent(Graphics g0) {
+            Graphics2D g = Theme.aa(g0.create());
+            int x = 0, y = (getHeight() - S) / 2;
+            RoundRectangle2D.Float box = new RoundRectangle2D.Float(x, y, S, S, 12, 12);
+            g.setColor(Theme.c(0xE9D8B2));
+            g.fill(box);
+            if (img != null) {
+                Graphics2D c = (Graphics2D) g.create();
+                c.clip(box);
+                // 가운데를 기준으로 꽉 채우기(가로가 긴 배경의 가운데 부분)
+                double k = Math.max(S / (double) img.getWidth(), S / (double) img.getHeight());
+                double iw = img.getWidth() * k, ih = img.getHeight() * k;
+                Ui.drawScaled(c, img, x + (S - iw) / 2, y + (S - ih) / 2, iw, ih);
+                if (locked) {
+                    c.setColor(Theme.alpha(Theme.PAPER, 0.78f));
+                    c.fill(box);
+                }
+                c.dispose();
+            }
+            g.setColor(locked ? Theme.BORDER : Theme.BORDER_DARK);
+            g.setStroke(new BasicStroke(1.5f));
+            g.draw(box);
+            if (locked) {
+                Icons.paint(g, "lock", x + S / 2.0 - 12, y + S / 2.0 - 12, 24, Theme.MUTED);
+            } else if (complete) {
+                double r = 11, cx = x + S - 8, cy = y + S - 8;
+                g.setColor(Theme.PAPER);
+                g.fill(new java.awt.geom.Ellipse2D.Double(cx - r - 2, cy - r - 2, (r + 2) * 2, (r + 2) * 2));
+                g.setColor(Theme.GREEN);
+                g.fill(new java.awt.geom.Ellipse2D.Double(cx - r, cy - r, r * 2, r * 2));
+                Icons.paint(g, "check", cx - 8, cy - 8, 16, Color.WHITE);
+            }
+            g.dispose();
+        }
+    }
+
     public void refresh() {
         header.refresh();
         nameField.setText(game.save.name);
@@ -543,34 +648,12 @@ public class NotebookScreen extends JPanel {
 
         chapterProgress.removeAll();
         
-        for (geomystery.data.Model.Chapter ch : game.content.chapters) {      /*각 챕터의 완료된 사건 수와 진행률이 표시되도록 코드 추가함 535~564 */
-            
-            int total = game.content.lessonsOf(ch).size();
-            int done = game.doneCount(ch);
-
-            int percent = total == 0 ? 0 : done * 100 / total;
-
-            String chapterName = ch.title != null ? ch.title : ch.label;
-
-            JPanel row = Ui.vbox();
-            row.setAlignmentX(LEFT_ALIGNMENT);
-
-            JLabel name = Ui.label(
-                chapterName + "  (" + done + "/" + total + ")", Theme.bold(14), Theme.INK 
-            );
-            JProgressBar progress = new JProgressBar(0, 100);
-            progress.setValue(percent);
-            progress.setString(percent + "%");
-            progress.setStringPainted(true);
-            
-            row.add(name);
-            row.add(Ui.vgap(5));
-            row.add(progress);
-
-            chapterProgress.add(row);
-            chapterProgress.add(Ui.vgap(10));
+        java.util.List<geomystery.data.Model.Chapter> chs = game.content.chapters;
+        for (int i = 0; i < chs.size(); i++) {
+            if (i > 0) chapterProgress.add(Ui.vgap(10));
+            chapterProgress.add(chapterRow(chs.get(i)));
         }
-        
+
         chapterProgress.revalidate();
         chapterProgress.repaint();
 
